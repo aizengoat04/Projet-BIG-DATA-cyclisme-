@@ -1,9 +1,9 @@
 # Projet Big Data : Analyse de Performance Cycliste & Aérodynamisme
 
 ## 📌 Synopsis
-[cite_start]Ce projet a pour but de mettre en place une **architecture de données end-to-end**[cite: 3]. [cite_start]L'objectif est de créer un pipeline complet allant de l'ingestion de données brutes à l'exposition de résultats analysés via un tableau de bord[cite: 3, 11].
+Ce projet a pour but de mettre en place une **architecture de données end-to-end**.L'objectif est de créer un pipeline complet allant de l'ingestion de données brutes à l'exposition de résultats analysés via un tableau de bord.
 
-[cite_start]Le sujet choisi est la **normalisation des performances cyclistes** : nous croisons des données de performance physique avec des données météorologiques pour isoler l'impact de l'environnement (vent, pression) sur la vitesse réelle[cite: 4, 93].
+Le sujet choisi est la **normalisation des performances cyclistes** : nous croisons des données de performance physique avec des données météorologiques pour isoler l'impact de l'environnement (vent, pression) sur la vitesse réelle.
 
 ---
 
