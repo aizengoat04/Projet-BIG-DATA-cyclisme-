@@ -12,6 +12,8 @@ Le projet respecte une architecture **Datalake** pour garantir une structure de 
 
 ### 1. Ingestion (Python)
 * **Source 1 (Performance) :** Extraction des données de segments et de vitesse via l'API REST de Strava (ou API-Sports).
+* **Configuration Strava :** le script d'ingestion nécessite `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET` et `STRAVA_REFRESH_TOKEN` dans l'environnement.
+* **Scope requis :** l'application Strava doit être réautorisée avec `activity:read` ou `activity:read_all`, sinon l'API renvoie une erreur d'autorisation sur `/athlete/activities`.
 * **Source 2 (Environnement) :** Extraction des conditions météo (vent, température) via l'API OpenWeatherMap.
 * **Stockage :** Les données sont stockées localement (ou sur S3) dans le dossier `data/raw/` au format JSON/CSV.
 
