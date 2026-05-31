@@ -45,26 +45,33 @@ def combine_and_calculate_kpis(execution_date=None):
         R_SPECIFIC = 287.05   # Constante spécifique du gaz pour l'air sec J/(kg·K)
         CD_A = 0.32          # Coefficient de traînée (Cd) x Surface frontale (A) moyen pour un cycliste
 
-        print("🧬 Application du modèle physique (Calcul de la traînée de l'air)...")
+        print("🧬 Application du modèle physique (Calcul de la Puissance Pure)...")
         # Étape A : Convertir la température en Kelvin (T_K = T_C + 273.15)
         # Étape B : Convertir la pression en Pascals (P_Pa = P_hPa * 100)
         # Étape C : Calculer la densité de l'air (Rho = P_Pa / (R * T_K))
-        # Étape D : Calculer la puissance de traînée (P_drag = 0.5 * Rho * v^3 * Cd*A)
+        
+        # Étape D : Estimation du vent relatif (Modèle simplifié)
+        # On considère que si le vent souffle dans la direction du cycliste (différence d'angle faible), 
+        # il aide. Sinon, il freine. 
+        # Note : Sans la trace GPS précise (polyline), on simule l'impact moyen du vent.
         
         df_with_kpis = df_combined \
             .withColumn("temp_kelvin", col("temperature_celsius") + lit(273.15)) \
             .withColumn("pressure_pascal", col("atmospheric_pressure_hpa") * lit(100)) \
             .withColumn("air_density_rho", col("pressure_pascal") / (lit(R_SPECIFIC) * col("temp_kelvin"))) \
             .withColumn("aero_power_loss_watts", 
-                        lit(0.5) * col("air_density_rho") * (col("average_speed") ** 3) * lit(CD_A))
+                        lit(0.5) * col("air_density_rho") * (col("average_speed") ** 3) * lit(CD_A)) \
+            .withColumn("pure_power_score", 
+                        (col("aero_power_loss_watts") * (lit(1) + (col("wind_speed_m_s") / col("average_speed")))))
 
-        # Étape E : Calcul d'un "Index d'effort corrigé" prenant en compte la vitesse du vent
-        # Si le vent souffle fort, l'effort requis est supérieur pour une même vitesse moyenne.
+        # Étape E : Calcul d'un "Index d'effort corrigé"
         df_final = df_with_kpis.withColumn(
             "wind_exposure_index", 
             round((col("wind_speed_m_s") / col("average_speed")) * lit(100), 2)
         ).withColumn(
             "aero_power_loss_watts", round(col("aero_power_loss_watts"), 2)
+        ).withColumn(
+            "pure_power_score", round(col("pure_power_score"), 2)
         ).withColumn(
             "air_density_rho", round(col("air_density_rho"), 4)
         )
@@ -74,7 +81,7 @@ def combine_and_calculate_kpis(execution_date=None):
             "activity_id", "activity_name", "activity_type", "distance", 
             "moving_time", "average_speed", "start_date_utc",
             "city_name", "temperature_celsius", "wind_speed_m_s", "wind_degree",
-            "air_density_rho", "aero_power_loss_watts", "wind_exposure_index"
+            "air_density_rho", "aero_power_loss_watts", "pure_power_score", "wind_exposure_index"
         )
 
         # 4. Stockage permanent dans la couche USAGE au format Parquet
