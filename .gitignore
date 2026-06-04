@@ -1,0 +1,27 @@
+# ----- Secrets / config locale -----
+.env
+.env.local
+
+# ----- Data Lake (généré à l'exécution, ne pas versionner) -----
+data/
+
+# ----- Logs Airflow -----
+logs/
+
+# ----- Environnements Python -----
+.venv/
+.venv-1/
+venv/
+env/
+
+# ----- Python -----
+__pycache__/
+*.py[cod]
+*.pyo
+
+# ----- IDE / OS -----
+.vscode/
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
