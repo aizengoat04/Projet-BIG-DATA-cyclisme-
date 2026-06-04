@@ -1,71 +1,118 @@
-# Projet Big Data : Analyse de Performance Cycliste & Aérodynamisme
+# 🚴 Big Data — Impact de la météo sur la performance en cyclisme pro
 
-## 📌 Synopsis
-Ce projet a pour but de mettre en place une **architecture de données end-to-end**.L'objectif est de créer un pipeline complet allant de l'ingestion de données brutes à l'exposition de résultats analysés via un tableau de bord.
-
-Le sujet choisi est la **normalisation des performances cyclistes** : nous croisons des données de performance physique avec des données météorologiques pour isoler l'impact de l'environnement (vent, pression) sur la vitesse réelle.
-
----
-
-## 🏗️ Architecture du Data Lake
-Le projet respecte une architecture **Datalake** pour garantir une structure de données propre et des pipelines partageables.
-
-### 1. Ingestion (Python)
-* **Source 1 (Performance) :** Extraction des données de segments et de vitesse via l'API REST de Strava (ou API-Sports).
-* **Configuration Strava :** le script d'ingestion nécessite `STRAVA_CLIENT_ID`, `STRAVA_CLIENT_SECRET` et `STRAVA_REFRESH_TOKEN` dans l'environnement.
-* **Scope requis :** l'application Strava doit être réautorisée avec `activity:read` ou `activity:read_all`, sinon l'API renvoie une erreur d'autorisation sur `/athlete/activities`.
-* **Source 2 (Environnement) :** Extraction des conditions météo (vent, température) via l'API OpenWeatherMap.
-* **Stockage :** Les données sont stockées localement (ou sur S3) dans le dossier `data/raw/` au format JSON/CSV.
-
-### 2. Formatage & Normalisation (Spark / Parquet)
-* Conversion des fichiers bruts en format **Parquet** pour optimiser l'analyse.
-* Nettoyage des colonnes et normalisation des dates en format **UTC**.
-* Calculs réalisés via **Spark** pour assurer la scalabilité du traitement.
-
-### 3. Combinaison & Valeur Ajoutée
-* **Jointure :** Croisement des deux sources pour corréler la vitesse du cycliste avec le vecteur vent au moment précis de l'effort.
-* **KPI (Vitesse Normalisée) :** Calcul de la puissance nécessaire pour vaincre la traînée aérodynamique :
-$$P_{drag} = \frac{1}{2} \cdot \rho \cdot v^3 \cdot C_d \cdot A$$
-* Génération d'un index d'efficacité corrigé par les facteurs environnementaux.
-
-### 4. Indexation & Visualisation
-* Les données transformées sont indexées dans **Elasticsearch**.
-* Un tableau de bord **Kibana** expose les résultats finaux aux utilisateurs (Heatmaps de performance, graphiques de corrélation vent/vitesse).
+Pipeline **end-to-end** (Datalake) qui croise les résultats réels des **Grands Tours**
+(Tour de France, Giro, Vuelta) avec la **météo historique** de chaque étape, pour
+mesurer l'effet de la météo sur la vitesse des coureurs. Orchestré par **Airflow**,
+transformé avec **Spark**, enrichi par **Machine Learning**, exposé dans **Kibana**.
 
 ---
 
-## 🛠️ Stack Technique
-| Composant | Technologie |
-| :--- | :--- |
-| **Orchestration** | **Apache Airflow** (1 seul DAG pour tout le pipeline) |
-| **Calcul / Transformation** | **Apache Spark** (ou DBT) |
-| **Stockage** | [cite_start]Système de fichiers local (hiérarchie Datalake respectée) |
-| **Indexation** | [cite_start]**Elasticsearch** |
-| **Visualisation** | [cite_start]**Kibana** |
+## 🧱 Architecture
 
----
+```
+                ┌── API REST GitHub ──► étapes pro (date, ville, distance, vitesse)
+   Ingestion ───┤
+   (Python)     ├── API REST Open-Meteo (archive) ──► météo de chaque étape
+                └── API REST Open-Meteo (forecast) ──► météo LIVE (refresh quotidien)
+                       │
+   Formatting (Spark) ─┴─► Parquet typé, dates UTC          data/formatted/
+   Combination (Spark) ──► jointure étape ⋈ météo           data/usage/
+   Machine Learning ─────► modèle baseline vs +météo + résidu
+   Indexing ─────────────► Elasticsearch
+   Dashboarding ─────────► Kibana (heatmap, effet pluie, météo du jour)
+```
 
-## 📂 Hiérarchie du Datalake
-Le projet respecte scrupuleusement la convention de nommage suivante:
-```text
+### Les 2 sources de données (toutes deux via API REST, sans clé)
+| Source | API | Rafraîchissement |
+|---|---|---|
+| Étapes de cyclisme pro | API REST **GitHub** (dataset `jenslemb/cyclingdata`, issu de ProCyclingStats) | historique |
+| Météo (archive + live) | API REST **Open-Meteo** (archive historique + forecast) | **quotidien** (météo live) |
+
+### Datalake — convention de nommage
+```
 data/
-├── raw/            # Données brutes de l'API (JSON/CSV)
-├── formatted/      # Données nettoyées et typées (Parquet)
-└── usage/          # Données combinées avec KPIs finaux
+├── raw/        cycling/{stages,weather,live_weather}/<date>/   (JSON brut)
+├── formatted/  cycling/{stages,weather}/<date>/                (Parquet typé, UTC)
+├── usage/      cycling/{normalized_speed,ml_enriched}/<date>/  (jointure + ML)
+└── cache/      geocode.json, weather.json                      (cache des appels API)
 ```
 
 ---
 
-## 🚀 Lancement du projet
-Pour exécuter le pipeline complet (ingestion -> transformation -> indexation) en une seule fois:
+## 🚀 Lancement (1 seule commande)
 
-1.  Assurez-vous que votre instance **Elasticsearch/Kibana** est active.
-2.  Placez vos scripts de jobs dans le dossier d'Airflow.
-3.  Lancez le DAG Airflow dédié : `big_data_cycling_pipeline`.
+**Prérequis :** Docker Desktop (avec Docker Compose).
+
+```bash
+git clone https://github.com/aizengoat04/Projet-BIG-DATA-cyclisme-.git
+cd Projet-BIG-DATA-cyclisme-
+
+cp .env.example .env          # (Linux/Mac : echo "AIRFLOW_UID=$(id -u)" >> .env)
+
+docker compose build          # construit l'image Airflow (Spark, ML, rdata...)
+docker compose up -d          # démarre Airflow + Elasticsearch + Kibana
+```
+
+Puis :
+1. **Airflow** → http://localhost:8080 (login `airflow` / `airflow`)
+2. Activer et lancer le DAG **`big_data_cycling_pipeline`** (bouton ▶).
+   La 1ʳᵉ exécution prend ~5-7 min (≈630 appels météo, mis en cache ensuite).
+3. **Kibana** → http://localhost:5601 → *Dashboard* →
+   **« Cyclisme Pro — Impact de la Météo sur la Performance »**
+
+> Tout le pipeline (ingestion → transformation → ML → indexation → dashboard)
+> se lance **en une fois** via ce DAG unique. Le dashboard est créé automatiquement.
 
 ---
 
-## 🎥 Livrables
-* **Code :** Contenu dans ce dépôt ZIP.
-* **Rapport PDF :** Explication détaillée de l'architecture (max 10 pages).
-* **Vidéo :** Démonstration du dashboard et du fonctionnement du pipeline.
+## 📊 Le DAG (`big_data_cycling_pipeline`)
+
+```
+ingest_cycling_stages → ingest_weather_data → format_to_parquet
+   → combine_stages_weather → ml_enrich → index_to_elasticsearch ┐
+ingest_live_weather ──────────────────────────────────────────────┴→ setup_kibana_dashboard
+```
+
+| Tâche | Rôle |
+|---|---|
+| `ingest_cycling_stages` | Étapes pro via API GitHub |
+| `ingest_weather_data` | Météo historique par étape (Open-Meteo) |
+| `ingest_live_weather` | Météo live des villes des Grands Tours (refresh quotidien) |
+| `format_to_parquet` | RAW → Parquet typé (Spark), dates UTC |
+| `combine_stages_weather` | Jointure étape ⋈ météo (Spark) |
+| `ml_enrich` | Régression : baseline vs +météo, calcul du résidu |
+| `index_to_elasticsearch` | Indexation dans Elastic |
+| `setup_kibana_dashboard` | Création auto du data view + dashboard |
+
+---
+
+## 🔬 Résultat & méthode
+
+On isole l'effet **pur** de la météo grâce à un **résidu de vitesse** :
+`résidu = vitesse réelle − vitesse attendue (modèle distance + dénivelé)`.
+
+Deux modèles comparés (R² sur jeu de test séparé) :
+- **Baseline** (distance + dénivelé) vs **Complet** (+ météo) → le gain de R² quantifie l'apport de la météo.
+
+**Conclusion** : le terrain (dénivelé) domine la vitesse ; la météo a un effet faible
+mais réel, le plus net étant la **pluie** (~0,65 km/h de moins à parcours équivalent).
+
+---
+
+## 🗂️ Structure du dépôt
+```
+.
+├── docker-compose.yaml     # Airflow + Elasticsearch + Kibana
+├── Dockerfile              # image Airflow (pyspark, scikit-learn, rdata...)
+├── .env.example            # config (aucune clé API requise)
+├── dags/
+│   └── cycling_pipeline.py # le DAG
+├── scripts/
+│   ├── ingestion/          # extract_stages, extract_weather, extract_live_weather
+│   ├── transformation/     # format_to_parquet, combine_data, ml_enrich
+│   └── indexing/           # index_to_elasticsearch, setup_kibana
+└── docs/                   # sujet + rapport
+```
+
+## 🛠️ Stack
+Apache Airflow · Apache Spark (PySpark) · scikit-learn · Elasticsearch · Kibana · Docker
